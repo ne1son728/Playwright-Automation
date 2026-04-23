@@ -1,0 +1,205 @@
+upload.spec.js
+import { test, expect } from '@playwright/test';
+ 
+// Run tests sequentially — Forms first, then Calendar
+test.describe.configure({ mode: 'serial' });
+ 
+// ─────────────────────────────────────────────
+// FORMS TEST
+// ─────────────────────────────────────────────
+test('Forms - RSVP form submission', async ({ page }) => {
+ 
+  // Go to Forms and open RSVP Form
+  await page.goto('https://app.grabdocs.com/forms');
+  await page.waitForTimeout(2000);
+  await page.locator('div').filter({ hasText: /^Please respond by the date indicated on your invitation\.$/ }).nth(1).click();
+  await page.waitForTimeout(2000);
+ 
+  // Fill Full Name
+  await page.getByRole('textbox', { name: 'Enter your full name' }).click();
+  await page.waitForTimeout(500);
+  await page.getByRole('textbox', { name: 'Enter your full name' }).pressSequentially('Nelson O', { delay: 150 });
+  await page.waitForTimeout(1000);
+ 
+  // Fill Email Address
+  await page.getByRole('textbox', { name: 'your.email@example.com' }).click();
+  await page.waitForTimeout(500);
+  await page.getByRole('textbox', { name: 'your.email@example.com' }).pressSequentially('osujinelson7@gmail.com', { delay: 150 });
+  await page.waitForTimeout(1000);
+ 
+  // Select "Yes, I will attend"
+  await page.getByRole('listitem', { name: 'Will you be attending?' }).getByRole('combobox').selectOption('Yes, I will attend');
+  await page.waitForTimeout(1500);
+ 
+  // Select "2 guests"
+  await page.getByRole('listitem', { name: 'Number of guests' }).getByRole('combobox').selectOption('2 guests');
+  await page.waitForTimeout(1500);
+ 
+  // Close the Edit Field sidebar
+  await page.getByRole('button', { name: 'Close panel' }).click();
+  await page.waitForTimeout(1000);
+ 
+  // Save the form
+  await page.getByRole('button', { name: 'Save Form' }).click();
+  await page.waitForTimeout(2000);
+ 
+  // Publish the form
+  await page.getByRole('button', { name: 'Publish Form' }).click();
+  await page.waitForTimeout(2000);
+ 
+  // Share the form
+  await page.getByRole('button', { name: 'Share Form' }).click();
+  await page.waitForTimeout(1500);
+ 
+  // Enter recipient email
+  await page.getByRole('textbox', { name: 'recipient1@example.com,' }).click();
+  await page.waitForTimeout(500);
+  await page.getByRole('textbox', { name: 'recipient1@example.com,' }).pressSequentially('osujinelson7@gmail.com', { delay: 150 });
+  await page.waitForTimeout(1000);
+ 
+  // Send the email
+  await page.getByRole('button', { name: 'Send Email' }).click();
+  await page.waitForTimeout(2000);
+});
+ 
+// ─────────────────────────────────────────────
+// CALENDAR TEST
+// ─────────────────────────────────────────────
+test('Calendar - create new event', async ({ page }) => {
+ 
+  // Navigate to Calendar
+  await page.goto('https://app.grabdocs.com/calendar');
+  await page.waitForTimeout(3000);
+ 
+  // Click New Event
+  await page.getByRole('button', { name: 'New Event' }).click();
+  await page.waitForTimeout(2000);
+ 
+  // Fill event title
+  await page.getByRole('textbox', { name: 'Team Meeting, Client Call,' }).click();
+  await page.waitForTimeout(500);
+  await page.getByRole('textbox', { name: 'Team Meeting, Client Call,' }).pressSequentially('Study Session', { delay: 150 });
+  await page.waitForTimeout(1000);
+ 
+  // Fill location
+  await page.getByRole('textbox', { name: 'Conference Room A' }).click();
+  await page.waitForTimeout(500);
+  await page.getByRole('textbox', { name: 'Conference Room A' }).pressSequentially('Bowie State University', { delay: 150 });
+  await page.waitForTimeout(1000);
+ 
+  // Create the event
+  await page.getByRole('button', { name: 'Create Event' }).click();
+  await page.waitForTimeout(3000);
+ 
+  // Verify event appears on calendar
+  await expect(page.locator('body')).toContainText('Study Session', { timeout: 15000 });
+});
+
+save.auth.js
+const { chromium } = require('@playwright/test');
+const fs = require('fs');
+
+(async () => {
+  const browser = await chromium.launch({ headless: false, channel: 'chrome' });
+  const context = await browser.newContext();
+  const page = await context.newPage();
+
+  await page.goto('https://app.grabdocs.com/login');
+
+  console.log('👉 Log in in the browser, then press ENTER here...');
+  await new Promise(resolve => process.stdin.once('data', resolve));
+
+  await page.waitForLoadState('networkidle');
+
+  // Dump everything from localStorage
+  const localStorageData = await page.evaluate(() => {
+    const data = {};
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      data[key] = localStorage.getItem(key);
+    }
+    return data;
+  });
+
+  console.log('📦 localStorage keys found:', Object.keys(localStorageData));
+  console.log('📦 Full localStorage:', JSON.stringify(localStorageData, null, 2));
+
+  // Save cookies + localStorage state
+  await context.storageState({ path: 'auth.json' });
+  console.log('✅ auth.json saved');
+
+  // Save localStorage separately for inspection
+  fs.writeFileSync('localstorage-dump.json', JSON.stringify(localStorageData, null, 2));
+  console.log('✅ localStorage dumped to localstorage-dump.json');
+
+  await browser.close();
+  process.exit(0);
+})();
+
+playwright.config.js
+// @ts-check
+import { defineConfig, devices } from '@playwright/test';
+ 
+export default defineConfig({
+  testDir: './tests',
+  timeout: 120000,
+  expect: {
+    timeout: 15000,
+  },
+  fullyParallel: false,
+  workers: 1,
+  forbidOnly: !!process.env.CI,
+  retries: process.env.CI ? 2 : 0,
+  reporter: 'html',
+  use: {
+    trace: 'on-first-retry',
+    storageState: 'auth.json',
+    launchOptions: {
+      slowMo: 1000, // 1 second delay between every action
+    },
+  },
+  projects: [
+    {
+      name: 'chromium',
+      use: { ...devices['Desktop Chrome'] },
+    },
+    // Firefox excluded
+    // {
+    //   name: 'firefox',
+    //   use: { ...devices['Desktop Firefox'] },
+    // },
+
+    // WebKit (Safari) excluded
+    // {
+    //   name: 'webkit',
+    //   use: { ...devices['Desktop Safari'] },
+    // },
+
+    /* Test against mobile viewports. */
+    // {
+    //   name: 'Mobile Chrome',
+    //   use: { ...devices['Pixel 5'] },
+    // },
+    // {
+    //   name: 'Mobile Safari',
+    //   use: { ...devices['iPhone 12'] },
+    // },
+
+    /* Test against branded browsers. */
+    // {
+    //   name: 'Microsoft Edge',
+    //   use: { ...devices['Desktop Edge'], channel: 'msedge' },
+    // },
+    // {
+    //   name: 'Google Chrome',
+    //   use: { ...devices['Desktop Chrome'], channel: 'chrome' },
+    // },
+  ],
+
+  /* Run your local dev server before starting the tests */
+  // webServer: {
+  //   command: 'npm run start',
+  //   url: 'http://localhost:3000',
+  //   reuseExistingServer: !process.env.CI,
+  // },
+});
